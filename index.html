@@ -118,7 +118,7 @@ footer{border-top:1px solid var(--rule);margin-top:34px;padding:18px 0 40px;colo
   <div class="meta"><span id="status"></span><a href="#" id="refresh">Refresh</a></div>
 </div>
 <figure class="elev"><div class="efig"><svg id="mtn" role="img" aria-label="Snow by elevation: base, mid-mountain and summit"></svg></div>
-<figcaption>New snow by elevation: rest of today (until 4 PM, or tonight after lifts close), next 24 hours, and next 3 days</figcaption></figure>
+<figcaption>New snow by elevation: today since the 5 AM report through 4 PM (modeled so far plus forecast; tonight after lifts close), next 24 hours, and next 3 days</figcaption></figure>
 </div></header>
 
 <div class="wrap">
@@ -126,7 +126,7 @@ footer{border-top:1px solid var(--rule);margin-top:34px;padding:18px 0 40px;colo
 
   <section>
     <h2>Today and the next 3 days</h2>
-    <p class="note">Cards are labeled by when the snow falls. “Sat → Sun 5 AM” is snow falling Saturday and Saturday night, which shows up on Breck's Sunday-morning report. The Today card covers the rest of the ski day, plus tonight. The large figure is mid-mountain; the bar shows the 10–90% range, with the tick marking this forecast.</p>
+    <p class="note">Cards are labeled by when the snow falls. “Sat → Sun 5 AM” is snow falling Saturday and Saturday night, which shows up on Breck's Sunday-morning report. The Today card counts everything since the 5 AM report through 4 PM: what the models put down so far plus what is still to come. Tonight is listed separately. The large figure is mid-mountain; the bar shows the 10–90% range, with the tick marking this forecast.</p>
     <div class="d3" id="days3"></div>
   </section>
 
@@ -285,8 +285,11 @@ function compute(data){
   for(const m of mornings)fill(m);
   // Today: rest of the ski day (through 4 PM), or tonight once lifts close
   const h16=idx(today+'T16:00'),t5=idx(addDays(today,1)+'T05:00');let tod=null;
-  if(i0<h16){tod={d:today,k:0,a:i0+1,b:h16,lift:[i0+1,h16],mode:'day'}}else if(t5>i0){tod={d:today,k:0,a:i0+1,b:t5,lift:[i0+1,t5],mode:'night'}}
-  if(tod){fill(tod);tod.tonight=sumRange(pts[1].S,Math.max(h16+1,i0+1),t5);tod.fromNow=i0}
+  const h6=idx(today+'T06:00');
+  if(i0<h16){tod={d:today,k:0,a:Math.max(h6,0),b:h16,lift:[Math.max(idx(today+'T09:00'),0),h16],mode:'day'}}else if(t5>i0){tod={d:today,k:0,a:i0+1,b:t5,lift:[i0+1,t5],mode:'night'}}
+  if(tod){fill(tod);tod.tonight=sumRange(pts[1].S,Math.max(h16+1,i0+1),t5);tod.fromNow=i0;
+    tod.soFar=pts.map(p=>i0>=h6&&h6>=0?sumRange(p.S,h6,i0):0);tod.rest=pts.map(p=>sumRange(p.S,Math.max(i0+1,h6),tod.mode==='day'?h16:t5));
+    tod.sinceReport=pts.map(p=>h6>=0&&i0>=h6?sumRange(p.S,h6,i0):0)}
   const next24=pts.map(p=>sumRange(p.S,i0+1,i0+24));
   const todayLift=sumRange(pts[1].S,idx(today+'T09:00'),idx(today+'T16:00'));
   const gust48=mx(pts[2].G.slice(i0,i0+48));
@@ -335,8 +338,10 @@ function render(data){
   const d3m=mornings.slice(0,3);const emax=Math.max(1,...d3m.flatMap(m=>m.snow.map(x=>x||0)));
   const T=C.tod;let todCard='';
   if(T){const w=x=>Math.min(100,100*(x||0)/scale);const h=x=>Math.max(2,100*(x||0)/Math.max(1,...T.snow.map(v=>v||0)));const day=T.mode==='day';
-    todCard=`<div class="dc today"><div class="dh"><span class="dd">Today</span><span class="dt">${day?'now to 4 PM':'now to 5 AM'}</span></div>
-    <div class="dv">${inch(T.snow[1])}<small>${day?'rest of today':'tonight'}</small></div>
+    todCard=`<div class="dc today"><div class="dh"><span class="dd">${day?'Today':'Tonight'}</span><span class="dt">${day?'5 AM report to 4 PM':'now to 5 AM'}</span></div>
+    <div class="dv">${inch(T.snow[1])}<small>${day?'today total':'tonight'}</small></div>
+    ${day&&T.soFar[1]>0.05?`<div class="rl"><span>Fallen so far <b>${inch(T.soFar[1])}</b> (modeled)</span><span>Still to come <b>${inch(T.rest[1])}</b></span></div>`:''}
+    ${!day&&T.sinceReport[1]>0.05?`<div class="rl"><span>Fell since 5 AM report <b>${inch(T.sinceReport[1])}</b> (modeled)</span></div>`:''}
     <div class="rb" style="margin-top:8px"><i style="left:${w(T.p10)}%;width:${Math.max(.8,w(T.p90)-w(T.p10))}%"></i><b style="left:${w(T.snow[1])}%"></b></div>
     <div class="rl"><span>Range ${inch(T.p10)}–${inch(T.p90)}</span><span>1″+ ${pctf(T.prob1)}</span></div>
     <div class="el3">${T.snow.map(x=>`<div><b>${inch(x)}</b><i style="height:${h(x)}%"></i></div>`).join('')}</div>
